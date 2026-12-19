@@ -84,6 +84,92 @@ choose_90hz() {
   [ "$key" = "up" ];
 }
 
+choose_zram() {
+  local ge line pid wd fifo key last mem_kb mem_gb auto idx size;
+  if [ "$BOOTMODE" = true ]; then
+    ui_print "! App install: zram menu only in recovery, using auto";
+    mem_kb=$(grep -m1 MemTotal /proc/meminfo | awk '{print $2}');
+    [ -z "$mem_kb" ] && mem_kb=8388608;
+    mem_gb=$(( (mem_kb + 1048575) / 1048576 ));
+    auto=$(( mem_gb / 2 ));
+    [ "$auto" -lt 1 ] && auto=1;
+    patch_cmdline "zram.override" "zram.override=0";
+    ui_print "- zram: stock (no override)";
+    return 0;
+  fi;
+  mem_kb=$(grep -m1 MemTotal /proc/meminfo | awk '{print $2}');
+  [ -z "$mem_kb" ] && mem_kb=8388608;
+  mem_gb=$(( (mem_kb + 1048575) / 1048576 ));
+  auto=$(( mem_gb / 2 ));
+  [ "$auto" -lt 1 ] && auto=1;
+  idx=0;
+  ui_print " ";
+  ui_print "Zram size:";
+  ui_print "  no key / timeout = stock (no override)";
+  ui_print "  Vol Up  x1 = 4 GB, x2 = 6 GB";
+  ui_print "  Vol Down    = back to stock (no override)";
+  ui_print " ";
+  ge="";
+  for ge in /sbin/getevent /system/bin/getevent /system/xbin/getevent /vendor/bin/getevent "$(command -v getevent 2>/dev/null)"; do
+    [ -x "$ge" ] && break;
+  done;
+  if [ ! -x "$ge" ]; then
+    ui_print "! getevent unavailable, using stock";
+    patch_cmdline "zram.override" "zram.override=0";
+    return 0;
+  fi;
+  fifo="$AKHOME/.ak3-zram-key.$";
+  rm -f "$fifo";
+  if ! "$BIN/busybox" mkfifo "$fifo" 2>/dev/null; then
+    ui_print "! pipe failed, using stock";
+    patch_cmdline "zram.override" "zram.override=0";
+    return 0;
+  fi;
+  "$ge" >"$fifo" 2>/dev/null &
+  pid=$!;
+  ( "$BIN/busybox" sleep 30; kill "$pid" 2>/dev/null ) &
+  wd=$!;
+  key="";
+  last="";
+  while true; do
+    if ! read -r -t 4 line <"$fifo"; then break; fi;
+    v=${line##* };
+    case "$line" in
+      *VOLUMEUP*|*" 0001 0073 "*)
+        if [ "$v" = "00000001" ] && [ "$last" != "up" ]; then key=up; last=up; fi;
+        [ "$v" = "00000000" ] && last="";
+        ;;
+      *VOLUMEDOWN*|*" 0001 0072 "*)
+        if [ "$v" = "00000001" ] && [ "$last" != "down" ]; then key=down; last=down; fi;
+        [ "$v" = "00000000" ] && last="";
+        ;;
+    esac;
+    [ -z "$key" ] && continue;
+    if [ "$key" = "up" ]; then
+      idx=$(( idx + 1 ));
+      [ "$idx" -gt 2 ] && idx=2;
+    else
+      idx=$(( idx - 1 ));
+      [ "$idx" -lt 0 ] && idx=0;
+    fi;
+    case "$idx" in
+      0) ui_print "- zram: stock (no override)";;
+      1) ui_print "- zram: 4 GB";;
+      2) ui_print "- zram: 6 GB";;
+    esac;
+    key="";
+  done;
+  kill "$pid" "$wd" 2>/dev/null;
+  wait "$pid" 2>/dev/null;
+  rm -f "$fifo";
+  case "$idx" in
+    0) size=0;;
+    1) size=4;;
+    2) size=6;;
+  esac;
+  patch_cmdline "zram.override" "zram.override=$size";
+  ui_print "- zram selected: $size"
+}
 # boot install
 dump_boot;
 cd $AKHOME;
@@ -95,6 +181,8 @@ else
   rm -f dtbo-90hz.img;
   ui_print "- Stock DTBO selected";
 fi;
+
+choose_zram;
 
 write_boot;
 ## end boot install
