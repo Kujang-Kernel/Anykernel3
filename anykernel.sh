@@ -93,8 +93,8 @@ choose_zram() {
     mem_gb=$(( (mem_kb + 1048575) / 1048576 ));
     auto=$(( mem_gb / 2 ));
     [ "$auto" -lt 1 ] && auto=1;
-    patch_cmdline "zram.override" "zram.override=$auto";
-    ui_print "- zram auto: $auto GB";
+    patch_cmdline "zram.override" "zram.override=0";
+    ui_print "- zram: stock (no override)";
     return 0;
   fi;
   mem_kb=$(grep -m1 MemTotal /proc/meminfo | awk '{print $2}');
@@ -105,7 +105,7 @@ choose_zram() {
   idx=0;
   ui_print " ";
   ui_print "Zram size (auto = RAM/2 = $auto GB):";
-  ui_print "  no key / timeout = auto ($auto GB)";
+  ui_print "  no key / timeout = stock (no override)";
   ui_print "  Vol Up  x1 = 4 GB, x2 = 6 GB";
   ui_print "  Vol Down    = back toward auto";
   ui_print " ";
@@ -114,15 +114,15 @@ choose_zram() {
     [ -x "$ge" ] && break;
   done;
   if [ ! -x "$ge" ]; then
-    ui_print "! getevent unavailable, using auto ($auto GB)";
-    patch_cmdline "zram.override" "zram.override=$auto";
+    ui_print "! getevent unavailable, using stock";
+    patch_cmdline "zram.override" "zram.override=0";
     return 0;
   fi;
   fifo="$AKHOME/.ak3-zram-key.$";
   rm -f "$fifo";
   if ! "$BIN/busybox" mkfifo "$fifo" 2>/dev/null; then
-    ui_print "! pipe failed, using auto ($auto GB)";
-    patch_cmdline "zram.override" "zram.override=$auto";
+    ui_print "! pipe failed, using stock";
+    patch_cmdline "zram.override" "zram.override=0";
     return 0;
   fi;
   "$ge" >"$fifo" 2>/dev/null &
@@ -153,7 +153,7 @@ choose_zram() {
       [ "$idx" -lt 0 ] && idx=0;
     fi;
     case "$idx" in
-      0) ui_print "- zram: auto ($auto GB)";;
+      0) ui_print "- zram: stock (no override)";;
       1) ui_print "- zram: 4 GB";;
       2) ui_print "- zram: 6 GB";;
     esac;
@@ -163,7 +163,7 @@ choose_zram() {
   wait "$pid" 2>/dev/null;
   rm -f "$fifo";
   case "$idx" in
-    0) size=$auto;;
+    0) size=0;;
     1) size=4;;
     2) size=6;;
   esac;
