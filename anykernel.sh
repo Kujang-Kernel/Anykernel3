@@ -104,10 +104,10 @@ choose_zram() {
   [ "$auto" -lt 1 ] && auto=1;
   idx=0;
   ui_print " ";
-  ui_print "Zram size (auto = RAM/2 = $auto GB):";
+  ui_print "Zram size:";
   ui_print "  no key / timeout = stock (no override)";
   ui_print "  Vol Up  x1 = 4 GB, x2 = 6 GB";
-  ui_print "  Vol Down    = back toward auto";
+  ui_print "  Vol Down    = back to stock (no override)";
   ui_print " ";
   ge="";
   for ge in /sbin/getevent /system/bin/getevent /system/xbin/getevent /vendor/bin/getevent "$(command -v getevent 2>/dev/null)"; do
@@ -168,7 +168,7 @@ choose_zram() {
     2) size=6;;
   esac;
   patch_cmdline "zram.override" "zram.override=$size";
-  ui_print "- zram selected: $size GB";
+  ui_print "- zram selected: $size"
 }
 # boot install
 dump_boot;
